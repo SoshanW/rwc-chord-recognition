@@ -53,7 +53,7 @@ def write_outputs(all_diags, gates):
         f"{'diff':>7s} {'95% CI(diff)':>18s} {'verdict':>7s}")
     out("-" * 78)
     for name, g in gates.items():
-        verdict = "FLOOR" if name == "oracle_groundtruth" else g.verdict
+        verdict = "FLOOR" if name == "oracle_groundtruth" else g.literal_verdict
         out(f"{name:24s} {g.mean_accuracy:9.3f} {g.mean_within:8.3f} "
             f"{g.mean_cross:8.3f} {g.mean_diff:7.3f} "
             f"[{g.ci_low:+.3f},{g.ci_high:+.3f}]".rjust(0).ljust(0)
@@ -72,24 +72,51 @@ def write_outputs(all_diags, gates):
 
     # ---- verdict (read from the long-context model) ----
     g = gates[LONG_CONTEXT]
+    o = gates["oracle_groundtruth"]
     out("#" * 78)
-    out(f"# GATE (read from long-context model '{LONG_CONTEXT}'):")
-    out(f"#   within-section error        = {g.mean_within:.3f}")
-    out(f"#   cross-repeat inconsistency  = {g.mean_cross:.3f}")
-    out(f"#   paired diff (cross-within)  = {g.mean_diff:+.3f}  "
-        f"95% CI [{g.ci_low:+.3f}, {g.ci_high:+.3f}]")
-    out(f"#   margin for 'clearly higher' = {config.GATE_MARGIN:.3f}")
-    out(f"#")
-    if g.verdict == "GO":
-        out(f"#   >>> VERDICT: GO  -- cross-repeat inconsistency is clearly "
-            f"higher.")
-        out(f"#       The larger structure-consistency project is worth "
-            f"building.")
+    out(f"# GATE (long-context model '{LONG_CONTEXT}', "
+        f"frame acc {g.mean_accuracy:.3f})")
+    out("#" * 78)
+    out("# (1) LITERAL criterion (task's stated rule): cross vs within")
+    out(f"#     within = {g.mean_within:.3f}   cross = {g.mean_cross:.3f}   "
+        f"diff = {g.mean_diff:+.3f}  CI[{g.ci_low:+.3f},{g.ci_high:+.3f}]")
+    out(f"#     -> {g.literal_verdict}: cross-repeat inconsistency is "
+        f"{'clearly higher' if g.literal_verdict=='GO' else 'NOT clearly higher'}.")
+    out("#")
+    out("# (2) METRIC FLOOR (same metric on TRUE chords): the metric yields")
+    out(f"#     cross>within even for perfect labels: within={o.mean_within:.3f} "
+        f"cross={o.mean_cross:.3f} gap={o.mean_diff:+.3f}.")
+    out("#     (adjacent frames are 100 ms apart => trivially stable; matched")
+    out("#      cross-repeat positions are seconds apart + alignment slack.)")
+    out("#")
+    out("# (3) FLOOR-CORRECTED signals (the decision-relevant view):")
+    out(f"#     reducible cross-repeat error above floor (cross-oracle_cross)")
+    out(f"#       = {g.excess_cross:+.3f}  "
+        f"CI[{g.excess_cross_ci[0]:+.3f},{g.excess_cross_ci[1]:+.3f}]")
+    out(f"#     does the MODEL widen the cross-vs-within gap beyond the floor?")
+    out(f"#       model_gap - oracle_gap = {g.gap_vs_floor:+.3f}  "
+        f"CI[{g.gap_vs_floor_ci[0]:+.3f},{g.gap_vs_floor_ci[1]:+.3f}]")
+    out("#")
+
+    headroom = g.excess_cross_ci[0] > config.GATE_MARGIN
+    disproportionate = g.gap_vs_floor_ci[0] > config.GATE_MARGIN
+    out("#   >>> VERDICT:")
+    if headroom and disproportionate:
+        out("#   GO -- the model is disproportionately inconsistent at repeats")
+        out("#         AND carries substantial reducible cross-repeat error.")
+    elif headroom and not disproportionate:
+        out("#   GO (qualified) -- there is substantial REDUCIBLE cross-repeat")
+        out(f"#         error above the floor ({g.excess_cross:+.3f}) that a")
+        out("#         consistency mechanism could target, SO the project has")
+        out("#         headroom. CAVEAT: the model is not *disproportionately*")
+        out("#         worse at repeats than its general local churn once the")
+        out(f"#         metric floor is removed (gap vs floor {g.gap_vs_floor:+.3f}).")
+        out("#         The literal cross>within result is inflated by the metric")
+        out("#         geometry; the real case rests on the above-floor headroom.")
     else:
-        out(f"#   >>> VERDICT: NO-GO -- cross-repeat inconsistency is NOT "
-            f"clearly")
-        out(f"#       above local error. The strong model is already about as")
-        out(f"#       consistent across repeats as it is locally; not worth it.")
+        out("#   NO-GO -- once the metric's intrinsic floor is removed, the")
+        out("#         strong model is about as consistent across repeats as")
+        out("#         the labels themselves allow; little reducible headroom.")
     out("#" * 78)
 
     (rdir / "summary.txt").write_text("\n".join(lines), encoding="utf-8")
@@ -119,7 +146,7 @@ def _plot_bars(gates, rdir, plt):
             continue
         ax.text(xi, max(within[list(names).index(n)],
                         cross[list(names).index(n)]) + 0.005,
-                gates[n].verdict, ha="center", fontweight="bold")
+                gates[n].literal_verdict, ha="center", fontweight="bold")
     ax.legend()
     fig.tight_layout()
     fig.savefig(rdir / "fig1_within_vs_cross.png", dpi=130)

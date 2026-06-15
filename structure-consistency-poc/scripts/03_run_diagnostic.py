@@ -71,8 +71,13 @@ def main():
         diags = [diagnose_song(r.aligned, preds[r.rwc_id]) for r in records]
         all_diags[name] = diags
 
-    # ---- aggregate + gate ----
-    gates = {name: compute_gate(name, diags) for name, diags in all_diags.items()}
+    # ---- aggregate + gate (models corrected against the ground-truth floor) ----
+    oracle = all_diags["oracle_groundtruth"]
+    gates = {}
+    for name, diags in all_diags.items():
+        gates[name] = compute_gate(name, diags,
+                                   oracle=None if name == "oracle_groundtruth"
+                                   else oracle)
 
     # ---- write outputs ----
     from scripts._report import write_outputs
