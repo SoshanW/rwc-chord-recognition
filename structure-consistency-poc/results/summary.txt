@@ -1,0 +1,30 @@
+==============================================================================
+STRUCTURE-CONSISTENCY DIAGNOSTIC  --  SUMMARY
+==============================================================================
+Question: does a strong chord model label repeated sections of the
+same song inconsistently, beyond its ordinary local label churn?
+
+model                    frame_acc   within    cross    diff       95% CI(diff) verdict
+------------------------------------------------------------------------------
+oracle_groundtruth           1.000    0.050    0.178   0.128 [+0.100,+0.158]    FLOOR
+linear_probe                 0.527    0.400    0.500   0.099 [+0.079,+0.120]       GO
+temporal_transformer         0.566    0.301    0.389   0.088 [+0.066,+0.112]       GO
+------------------------------------------------------------------------------
+n usable songs: 100
+oracle_groundtruth = metric floor: TRUE chords assigned to frames.
+  Its cross-repeat value = genuine harmonic differences between
+  repeats + normalized-time alignment slack (no model error).
+'within' = consecutive-frame predicted-chord disagreement inside a section.
+'cross'  = matched-position predicted-chord disagreement across repeats of
+           the same section (normalized-time alignment).
+
+##############################################################################
+# GATE (read from long-context model 'temporal_transformer'):
+#   within-section error        = 0.301
+#   cross-repeat inconsistency  = 0.389
+#   paired diff (cross-within)  = +0.088  95% CI [+0.066, +0.112]
+#   margin for 'clearly higher' = 0.020
+#
+#   >>> VERDICT: GO  -- cross-repeat inconsistency is clearly higher.
+#       The larger structure-consistency project is worth building.
+##############################################################################

@@ -1,0 +1,30 @@
+======================================================================
+DATA / USABILITY REPORT
+======================================================================
+Candidates with audio+chords+structure : 100 / 100
+Usable (>=1 repeated section, has chords): 100
+Skipped                                 : 0
+
+Repeat-group stats over usable songs:
+    repeat groups / song : mean 4.77  min 2  max 8
+    repeated instances/song: mean 12.75
+    repeat PAIRS / song   : mean 12.78  total 1278
+    most common repeated-section labels:
+        chorus A         repeated in 100 songs
+        verse A          repeated in 92 songs
+        verse B          repeated in 87 songs
+        chorus B         repeated in 52 songs
+        bridge A         repeated in 41 songs
+        verse C          repeated in 34 songs
+        pre-chorus       repeated in 33 songs
+        post-chorus      repeated in 21 songs
+        bridge B         repeated in 7 songs
+        intro            repeated in 5 songs
+
+Conventions (surfaced, not silently chosen):
+    frame rate            : 10.0 Hz (100 ms hop)
+    chord vocabulary      : majmin25 (maj/min + N, 25 cls)
+    structure time unit   : 0.01s (centiseconds)
+    'same material'       : identical structure label within a song
+    cross-repeat alignment: normalized-time (linear), 64 points
+    MERT model            : m-a-p/MERT-v1-95M (frozen)
