@@ -1,0 +1,7 @@
+[gen_preds] seed=1337  (splits held fixed at SPLIT_SEED=1337)
+    fold 1/5: trained 80, predicted 20
+    fold 2/5: trained 80, predicted 20
+    fold 3/5: trained 80, predicted 20
+    fold 4/5: trained 80, predicted 20
+    fold 5/5: trained 80, predicted 20
+[gen_preds] wrote D:\Uni\Structure_Consistent_Prediction_for_Frame_Level_MIR\structure-consistency-poc\verification\cache\preds_seed1337.npz (100 songs)
