@@ -5,7 +5,10 @@ import numpy as np
 
 import config
 
-LONG_CONTEXT = "temporal_transformer"
+# The strongest chord head is the one the gate is now read from. The previous
+# (weaker) long-context model is kept for the side-by-side comparison.
+LONG_CONTEXT = "strong_chord_net"
+PREV_LONG_CONTEXT = "temporal_transformer"
 
 
 def _fmt(x):
@@ -118,6 +121,42 @@ def write_outputs(all_diags, gates):
         out("#         strong model is about as consistent across repeats as")
         out("#         the labels themselves allow; little reducible headroom.")
     out("#" * 78)
+
+    # ---- cross-model comparison: did the key finding change? ----
+    if PREV_LONG_CONTEXT in gates:
+        prev = gates[PREV_LONG_CONTEXT]
+        out("")
+        out("=" * 78)
+        out("DID THE KEY FINDING CHANGE?  (weaker vs stronger long-context model)")
+        out("=" * 78)
+        out(f"{'model':22s} {'acc':>6s} {'within':>7s} {'cross':>7s} "
+            f"{'gap':>7s} {'gap_vs_floor':>22s}")
+        out("-" * 78)
+        for tag, gg in [("prev " + PREV_LONG_CONTEXT, prev),
+                        ("new  " + LONG_CONTEXT, g)]:
+            out(f"{tag:22s} {gg.mean_accuracy:6.3f} {gg.mean_within:7.3f} "
+                f"{gg.mean_cross:7.3f} {gg.mean_diff:+7.3f} "
+                f"{gg.gap_vs_floor:+.3f} "
+                f"CI[{gg.gap_vs_floor_ci[0]:+.3f},{gg.gap_vs_floor_ci[1]:+.3f}]")
+        out("-" * 78)
+        out("gap_vs_floor = (model cross-within gap) - (ground-truth cross-within")
+        out("  gap). >0 (CI above 0) => the model is repeat-SPECIFICALLY worse,")
+        out("  i.e. inconsistent at repeats beyond the metric's intrinsic floor.")
+        prev_specific = prev.gap_vs_floor_ci[0] > config.GATE_MARGIN
+        new_specific = g.gap_vs_floor_ci[0] > config.GATE_MARGIN
+        out("")
+        if not prev_specific and new_specific:
+            out(">>> FINDING CHANGED: the stronger model IS now repeat-specifically")
+            out("    worse (gap_vs_floor moved above 0). Repeats are a model-")
+            out("    specific weak spot that the weaker model had hidden.")
+        elif not prev_specific and not new_specific:
+            out(">>> FINDING HELD: even at much higher accuracy the model is NOT")
+            out("    repeat-specifically worse than its own local churn once the")
+            out("    floor is removed. Higher accuracy did not expose a repeat-")
+            out("    specific weakness.")
+        else:
+            out(">>> Both models show the same direction; see numbers above.")
+        out("=" * 78)
 
     (rdir / "summary.txt").write_text("\n".join(lines), encoding="utf-8")
 

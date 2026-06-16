@@ -151,3 +151,129 @@ class TemporalTransformer:
                 logits = self.model(xb, mb)
                 preds.append(logits.argmax(-1).squeeze(0).cpu().numpy())
         return np.concatenate(preds).astype(np.int16)
+
+
+# ---------------------------------------------------------------------------
+# Stronger chord head: BiGRU + Transformer, regularised, LR-scheduled.
+# Same cached features, same interface -- only the model is bigger/better.
+# ---------------------------------------------------------------------------
+def _build_strong_model(in_dim: int):
+    import torch
+    import torch.nn as nn
+
+    H = config.STRONG_HIDDEN
+
+    class StrongNet(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.in_norm = nn.LayerNorm(in_dim)
+            self.inp = nn.Sequential(
+                nn.Linear(in_dim, H), nn.GELU(), nn.Dropout(config.STRONG_DROPOUT))
+            self.gru = nn.GRU(H, H // 2, num_layers=config.STRONG_GRU_LAYERS,
+                              batch_first=True, bidirectional=True,
+                              dropout=config.STRONG_DROPOUT
+                              if config.STRONG_GRU_LAYERS > 1 else 0.0)
+            enc = nn.TransformerEncoderLayer(
+                d_model=H, nhead=config.STRONG_HEADS, dim_feedforward=H * 4,
+                dropout=config.STRONG_DROPOUT, batch_first=True,
+                activation="gelu", norm_first=True)
+            self.enc = nn.TransformerEncoder(enc, config.STRONG_TF_LAYERS)
+            self.norm = nn.LayerNorm(H)
+            self.drop = nn.Dropout(config.STRONG_DROPOUT)
+            self.out = nn.Linear(H, N_CLASSES)
+
+        def forward(self, x, mask):
+            h = self.inp(self.in_norm(x))
+            g, _ = self.gru(h)                 # [B,T,H]
+            h = h + g                          # residual
+            h = self.enc(h, src_key_padding_mask=mask)
+            return self.out(self.drop(self.norm(h)))
+
+    return StrongNet()
+
+
+class StrongChordNet:
+    name = "strong_chord_net"
+
+    def __init__(self):
+        self.model = None
+        self.mean = None
+        self.std = None
+
+    def fit(self, feats: List[np.ndarray], labels: List[np.ndarray]):
+        import math
+        import torch
+        import torch.nn as nn
+
+        dev = config.DEVICE
+        X_all = np.concatenate(feats, axis=0)
+        self.mean = X_all.mean(0)
+        self.std = X_all.std(0) + 1e-6
+
+        in_dim = feats[0].shape[1]
+        self.model = _build_strong_model(in_dim).to(dev)
+        opt = torch.optim.AdamW(self.model.parameters(), lr=config.STRONG_LR,
+                                weight_decay=config.STRONG_WEIGHT_DECAY)
+        lossf = nn.CrossEntropyLoss(ignore_index=-100,
+                                    label_smoothing=config.STRONG_LABEL_SMOOTH)
+
+        norm = [(f - self.mean) / self.std for f in feats]
+        order = np.arange(len(norm))
+        rng = np.random.default_rng(config.SPLIT_SEED)
+        steps_per_epoch = max(1, math.ceil(len(norm) / config.STRONG_BATCH_SONGS))
+        total_steps = config.STRONG_EPOCHS * steps_per_epoch
+        warmup = config.STRONG_WARMUP_EPOCHS * steps_per_epoch
+
+        def lr_at(step):
+            if step < warmup:
+                return step / max(1, warmup)
+            prog = (step - warmup) / max(1, total_steps - warmup)
+            return 0.5 * (1 + math.cos(math.pi * prog))   # cosine -> 0
+
+        step = 0
+        self.model.train()
+        for epoch in range(config.STRONG_EPOCHS):
+            rng.shuffle(order)
+            for bstart in range(0, len(order), config.STRONG_BATCH_SONGS):
+                idxs = order[bstart:bstart + config.STRONG_BATCH_SONGS]
+                batch = [norm[i] for i in idxs]
+                ys = [labels[i] for i in idxs]
+                maxT = min(max(len(b) for b in batch), config.CTX_MAX_LEN)
+                B = len(batch)
+                xb = np.zeros((B, maxT, batch[0].shape[1]), np.float32)
+                yb = np.full((B, maxT), -100, np.int64)
+                mask = np.ones((B, maxT), bool)
+                for j, (f, y) in enumerate(zip(batch, ys)):
+                    t = min(len(f), maxT)
+                    xb[j, :t] = f[:t]
+                    yb[j, :t] = y[:t]
+                    mask[j, :t] = False
+                xb = torch.tensor(xb, device=dev)
+                yb = torch.tensor(yb, device=dev)
+                mb = torch.tensor(mask, device=dev)
+
+                for pg in opt.param_groups:
+                    pg["lr"] = config.STRONG_LR * lr_at(step)
+                opt.zero_grad()
+                logits = self.model(xb, mb)
+                loss = lossf(logits.reshape(-1, N_CLASSES), yb.reshape(-1))
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+                opt.step()
+                step += 1
+        return self
+
+    def predict(self, feat: np.ndarray) -> np.ndarray:
+        import torch
+        dev = config.DEVICE
+        self.model.eval()
+        xn = ((feat - self.mean) / self.std).astype(np.float32)
+        with torch.no_grad():
+            preds = []
+            for s in range(0, len(xn), config.CTX_MAX_LEN):
+                seg = xn[s:s + config.CTX_MAX_LEN]
+                xb = torch.tensor(seg[None], device=dev)
+                mb = torch.zeros((1, len(seg)), dtype=torch.bool, device=dev)
+                logits = self.model(xb, mb)
+                preds.append(logits.argmax(-1).squeeze(0).cpu().numpy())
+        return np.concatenate(preds).astype(np.int16)

@@ -8,7 +8,8 @@ model                    frame_acc   within    cross    diff       95% CI(diff) 
 ------------------------------------------------------------------------------
 oracle_groundtruth           1.000    0.050    0.178   0.128 [+0.100,+0.158]    FLOOR
 linear_probe                 0.527    0.400    0.500   0.099 [+0.079,+0.120]       GO
-temporal_transformer         0.565    0.294    0.384   0.089 [+0.067,+0.113]       GO
+temporal_transformer         0.567    0.297    0.389   0.092 [+0.070,+0.115]       GO
+strong_chord_net             0.707    0.107    0.291   0.184 [+0.156,+0.212]       GO
 ------------------------------------------------------------------------------
 n usable songs: 100
 oracle_groundtruth = metric floor: TRUE chords assigned to frames.
@@ -19,10 +20,10 @@ oracle_groundtruth = metric floor: TRUE chords assigned to frames.
            the same section (normalized-time alignment).
 
 ##############################################################################
-# GATE (long-context model 'temporal_transformer', frame acc 0.565)
+# GATE (long-context model 'strong_chord_net', frame acc 0.707)
 ##############################################################################
 # (1) LITERAL criterion (task's stated rule): cross vs within
-#     within = 0.294   cross = 0.384   diff = +0.089  CI[+0.067,+0.113]
+#     within = 0.107   cross = 0.291   diff = +0.184  CI[+0.156,+0.212]
 #     -> GO: cross-repeat inconsistency is clearly higher.
 #
 # (2) METRIC FLOOR (same metric on TRUE chords): the metric yields
@@ -32,17 +33,28 @@ oracle_groundtruth = metric floor: TRUE chords assigned to frames.
 #
 # (3) FLOOR-CORRECTED signals (the decision-relevant view):
 #     reducible cross-repeat error above floor (cross-oracle_cross)
-#       = +0.206  CI[+0.185,+0.226]
+#       = +0.113  CI[+0.093,+0.133]
 #     does the MODEL widen the cross-vs-within gap beyond the floor?
-#       model_gap - oracle_gap = -0.039  CI[-0.052,-0.026]
+#       model_gap - oracle_gap = +0.056  CI[+0.040,+0.072]
 #
 #   >>> VERDICT:
-#   GO (qualified) -- there is substantial REDUCIBLE cross-repeat
-#         error above the floor (+0.206) that a
-#         consistency mechanism could target, SO the project has
-#         headroom. CAVEAT: the model is not *disproportionately*
-#         worse at repeats than its general local churn once the
-#         metric floor is removed (gap vs floor -0.039).
-#         The literal cross>within result is inflated by the metric
-#         geometry; the real case rests on the above-floor headroom.
+#   GO -- the model is disproportionately inconsistent at repeats
+#         AND carries substantial reducible cross-repeat error.
 ##############################################################################
+
+==============================================================================
+DID THE KEY FINDING CHANGE?  (weaker vs stronger long-context model)
+==============================================================================
+model                     acc  within   cross     gap           gap_vs_floor
+------------------------------------------------------------------------------
+prev temporal_transformer  0.567   0.297   0.389  +0.092 -0.036 CI[-0.050,-0.023]
+new  strong_chord_net   0.707   0.107   0.291  +0.184 +0.056 CI[+0.040,+0.072]
+------------------------------------------------------------------------------
+gap_vs_floor = (model cross-within gap) - (ground-truth cross-within
+  gap). >0 (CI above 0) => the model is repeat-SPECIFICALLY worse,
+  i.e. inconsistent at repeats beyond the metric's intrinsic floor.
+
+>>> FINDING CHANGED: the stronger model IS now repeat-specifically
+    worse (gap_vs_floor moved above 0). Repeats are a model-
+    specific weak spot that the weaker model had hidden.
+==============================================================================

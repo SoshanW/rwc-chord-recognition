@@ -70,6 +70,21 @@ CTX_LR = 3e-4
 CTX_BATCH_SONGS = 8
 CTX_MAX_LEN = 4096              # frames; songs are <= ~3000 frames at 10 Hz
 
+# Stronger chord head (follow-up): deeper/wider BiGRU + Transformer over the
+# same cached features, with regularisation + LR scheduling. Only the model
+# changes; everything else in the diagnostic is held identical.
+STRONG_HIDDEN = 384
+STRONG_GRU_LAYERS = 2
+STRONG_TF_LAYERS = 2
+STRONG_HEADS = 6
+STRONG_EPOCHS = 45
+STRONG_LR = 6e-4
+STRONG_WARMUP_EPOCHS = 4
+STRONG_DROPOUT = 0.3
+STRONG_WEIGHT_DECAY = 1e-2
+STRONG_LABEL_SMOOTH = 0.1
+STRONG_BATCH_SONGS = 8
+
 # ----------------------------------------------------------------------------
 # Diagnostic
 # ----------------------------------------------------------------------------

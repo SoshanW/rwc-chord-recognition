@@ -6,27 +6,33 @@ of the same song? The only output is a GO / NO-GO number with a summary table
 and plots. No reconciliation / self-similarity / "fix" is built — that is out of
 scope by design.
 
-## Result (this run)
+## Result (current run — stronger chord head)
 
-| model | frame acc | within-section | cross-repeat | literal |
-|---|---|---|---|---|
-| oracle (ground-truth chords) | 1.000 | 0.050 | 0.178 | *floor* |
-| linear probe | 0.527 | 0.400 | 0.500 | GO |
-| **temporal transformer (long-context)** | **0.565** | **0.294** | **0.384** | GO |
+| model | frame acc | within-section | cross-repeat | gap | gap-vs-floor (CI) |
+|---|---|---|---|---|---|
+| oracle (ground-truth chords) | 1.000 | 0.050 | 0.178 | +0.128 | *floor* |
+| linear probe | 0.527 | 0.400 | 0.500 | +0.099 | — |
+| temporal transformer (prev long-context) | 0.567 | 0.297 | 0.389 | +0.092 | **−0.036** [−0.050, −0.023] |
+| **strong chord net (BiGRU+Transformer)** | **0.707** | **0.107** | **0.291** | **+0.184** | **+0.056** [+0.040, +0.072] |
 
-**Verdict: GO (qualified).** Read from the long-context model:
-- *Literal criterion* (task's rule): cross-repeat inconsistency (0.384) is
-  clearly higher than within-section error (0.294), CI [+0.067, +0.113].
-- *But the metric has a floor*: on **ground-truth** chords the metric already
-  gives cross (0.178) > within (0.050), because adjacent frames are 100 ms apart
-  (trivially stable) while matched cross-repeat positions are seconds apart and
-  carry normalized-time alignment slack + genuine harmonic variation.
-- *Floor-corrected (decision-relevant)*: reducible cross-repeat error **above
-  the floor = +0.206** (CI [+0.185, +0.226]) — substantial headroom a
-  consistency mechanism could target ⇒ GO. **Caveat:** the model is *not
-  disproportionately* worse at repeats than at its own local churn once the
-  floor is removed (gap-vs-floor = −0.039). So the case rests on the
-  above-floor headroom, not on a repeat-specific pathology.
+**Verdict: GO — and the key finding CHANGED.** With the stronger model the
+gate is no longer qualified:
+- *Literal criterion*: cross-repeat (0.291) ≫ within-section (0.107),
+  CI [+0.156, +0.212].
+- *Floor-corrected (decision-relevant)*: **gap-vs-floor = +0.056**, CI
+  [+0.040, +0.072] — **entirely above 0**. The model is now
+  *repeat-specifically* worse: inconsistent at repeats **beyond** the metric's
+  intrinsic floor.
+- *Why it flipped*: as accuracy rose 0.567→0.707, within-section churn
+  collapsed 0.297→0.107 (near the oracle's 0.050 — the strong model is locally
+  stable), but cross-repeat inconsistency fell only 0.389→0.291. The weak
+  model's high local noise had **masked** the repeat-specific weakness; the
+  strong model exposes it. Reducible cross-repeat error above the floor is
+  still substantial (+0.113, CI [+0.093, +0.133]).
+
+The previous (weaker, 56.5%) run found gap-vs-floor ≈ −0.04 (not
+repeat-specifically worse). That conclusion does **not** hold for a strong
+model. See `results/summary.txt` for the full side-by-side.
 
 ## Layout
 
@@ -34,7 +40,7 @@ scope by design.
 config.py                 paths, frame rate, vocab, model + gate settings
 src/data/      metadata, chords (-> 25-class maj/min), structure, alignment, build
 src/features/  frozen MERT-v1-95M extraction, cached to ./features/
-src/models/    linear probe + long-context temporal transformer
+src/models/    linear probe + temporal transformer + strong BiGRU/Transformer head
 src/diagnostic/ repeat metrics, GO/NO-GO gate (with ground-truth floor control)
 scripts/       01_check_data, 02_extract_features, 03_run_diagnostic, _report
 results/       summary.txt, per_song_diagnostics.csv, fig1-3 (the deliverable)

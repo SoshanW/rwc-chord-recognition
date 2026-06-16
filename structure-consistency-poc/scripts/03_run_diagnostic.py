@@ -14,11 +14,14 @@ import numpy as np
 
 import config
 from src.data.build import build_record
-from src.models.classifiers import LinearProbe, TemporalTransformer
+from src.models.classifiers import (LinearProbe, TemporalTransformer,
+                                     StrongChordNet)
 from src.diagnostic.metrics import diagnose_song, SongDiag
 from src.diagnostic.gate import compute_gate
 
-MODELS = {"linear_probe": LinearProbe, "temporal_transformer": TemporalTransformer}
+MODELS = {"linear_probe": LinearProbe,
+          "temporal_transformer": TemporalTransformer,
+          "strong_chord_net": StrongChordNet}
 
 
 def kfold_assignments(ids, k, seed):
