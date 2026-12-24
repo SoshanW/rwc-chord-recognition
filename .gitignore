@@ -1,9 +1,11 @@
-# --- Dataset (large / licensed RWC-P audio + annotations) ---
-dataset/
+# --- Dataset (large RWC-P audio + annotations) ---
+/dataset/
 
 # --- Cached / generated artifacts (reproducible from scripts) ---
-features/
-cache/
+# Anchored to the repo root so source packages like src/features/ stay tracked.
+/features/
+/cache/
+/verification/cache/
 
 # --- Python ---
 .venv/
