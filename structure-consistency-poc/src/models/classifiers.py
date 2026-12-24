@@ -152,6 +152,24 @@ class TemporalTransformer:
                 preds.append(logits.argmax(-1).squeeze(0).cpu().numpy())
         return np.concatenate(preds).astype(np.int16)
 
+    def predict_proba(self, feat: np.ndarray) -> np.ndarray:
+        """Additive: per-frame softmax probabilities, shape [T, N_CLASSES].
+        Does not affect predict()."""
+        import torch
+        dev = config.DEVICE
+        self.model.eval()
+        xn = ((feat - self.mean) / self.std).astype(np.float32)
+        with torch.no_grad():
+            out = []
+            for s in range(0, len(xn), config.CTX_MAX_LEN):
+                seg = xn[s:s + config.CTX_MAX_LEN]
+                xb = torch.tensor(seg[None], device=dev)
+                mb = torch.zeros((1, len(seg)), dtype=torch.bool, device=dev)
+                logits = self.model(xb, mb)
+                p = torch.softmax(logits, dim=-1).squeeze(0).cpu().numpy()
+                out.append(p)
+        return np.concatenate(out, axis=0).astype(np.float32)
+
 
 # ---------------------------------------------------------------------------
 # Stronger chord head: BiGRU + Transformer, regularised, LR-scheduled.
@@ -277,3 +295,21 @@ class StrongChordNet:
                 logits = self.model(xb, mb)
                 preds.append(logits.argmax(-1).squeeze(0).cpu().numpy())
         return np.concatenate(preds).astype(np.int16)
+
+    def predict_proba(self, feat: np.ndarray) -> np.ndarray:
+        """Additive: per-frame softmax probabilities over the 25-class
+        majmin25 vocab, shape [T, N_CLASSES]. Does not affect predict()."""
+        import torch
+        dev = config.DEVICE
+        self.model.eval()
+        xn = ((feat - self.mean) / self.std).astype(np.float32)
+        with torch.no_grad():
+            out = []
+            for s in range(0, len(xn), config.CTX_MAX_LEN):
+                seg = xn[s:s + config.CTX_MAX_LEN]
+                xb = torch.tensor(seg[None], device=dev)
+                mb = torch.zeros((1, len(seg)), dtype=torch.bool, device=dev)
+                logits = self.model(xb, mb)
+                p = torch.softmax(logits, dim=-1).squeeze(0).cpu().numpy()
+                out.append(p)
+        return np.concatenate(out, axis=0).astype(np.float32)

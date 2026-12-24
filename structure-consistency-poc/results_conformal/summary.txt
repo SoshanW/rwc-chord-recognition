@@ -1,0 +1,75 @@
+  ==============================================================================
+  CONFORMAL COVERAGE GATE  --  SUMMARY  (separate from structure-consistency)
+  ==============================================================================
+  Question: does a NAIVE textbook APS conformal classifier (alpha=0.10,
+  target 90% coverage) actually deliver 90% coverage for StrongChordNet,
+  or does it fail -- concentrated in rare chord qualities and/or worsened
+  by frame-level (exchangeable-frames) vs recording-level calibration?
+
+  Judgment calls (surfaced, not silently chosen):
+    - Off-the-shelf RANDOMIZED APS (Romano/Sesia/Candes 2020); no
+      dependence-aware or per-quality adjustment (out of scope by design).
+    - Split conformal: cal/test are each model's held-out fold songs split
+      in half BY SONG (seed SPLIT_SEED+1); scores pooled across folds for
+      the quantile so unit counts are adequate (APS scores in [0,1]).
+    - Recording-level 'block' score per song = MEAN of its frame scores.
+    - Quality groups = the project's majmin25 grouping: maj / min / N.
+    - n calibration songs = 50, n test songs = 50;
+      n calibration frames = 121545.
+
+  ------------------------------------------------------------------------------
+  (a) MARGINAL COVERAGE  (frame-level qhat, pooled test frames)
+  ------------------------------------------------------------------------------
+      target            = 0.900
+      realized coverage = 0.899   95% CI (song bootstrap) [0.880, 0.916]
+      mean set size     = 3.971   CI [3.556, 4.429]   (of 25 classes)
+
+  ------------------------------------------------------------------------------
+  (b) PER-CHORD-QUALITY COVERAGE  (frame-level qhat)
+  ------------------------------------------------------------------------------
+      quality    support  coverage             95% CI  set size
+      maj          79900     0.913   [0.894, 0.930]      3.606
+      min          38450     0.869   [0.832, 0.902]      4.734
+      N             2222     0.926   [0.872, 0.974]      3.926
+
+  ------------------------------------------------------------------------------
+  (c) FRAME-LEVEL vs RECORDING-LEVEL CALIBRATION
+  ------------------------------------------------------------------------------
+      treatment                 qhat  cal units  coverage             95% CI  set size
+      frame-level (naive)      0.930     121545     0.899   [0.880, 0.916]      3.971
+      recording-level          0.608         50     0.729   [0.692, 0.764]      1.142
+      coverage gap (frame - recording) = +0.171
+      NOTE: the recording-level number is sensitive to the block-aggregation
+      choice. The per-song MEAN score sits well below the frame-score tail, so
+      qhat_rec << qhat_frame, giving tiny sets and under-coverage. This shows a
+      NAIVE mean-block recording-level scheme fails, but it is NOT a clean
+      isolation of temporal dependence -- for that, see (d).
+
+  ------------------------------------------------------------------------------
+  (d) CONDITIONAL PER-RECORDING COVERAGE  (frame-level qhat)
+  ------------------------------------------------------------------------------
+      mean per-song coverage = 0.900  std = 0.067
+      min = 0.625   max = 0.995   (deciles [0.813, 0.915, 0.964])
+      songs under 0.85 coverage: 9/50   under 0.80: 3/50
+      => marginal coverage holds, but per-recording coverage is dispersed:
+        within-song frame correlation makes the conditional guarantee weak.
+
+  ##############################################################################
+  # VERDICT
+  ##############################################################################
+  #   marginal under-covers (CI hi < 0.90)?           False  (cov 0.899, CI hi 0.916)
+  #   worst-quality group 'min' under-covers (CI hi<0.90)? False  (cov 0.869, CI [0.832,0.902], support 38450)
+  #   failure CONCENTRATED in a RARE class?              False  (worst='min', rarest='N' support 2222)
+  #   naive recording-level (mean-block) gap >=0.02?     True  (gap +0.171; aggregation-sensitive, see note)
+  #   conditional per-recording coverage unreliable?     True  (per-song std 0.067, 9/50 songs <0.85)
+  #
+  #   >>> GO -- naive APS is NOT trustworthy everywhere. Specifically:
+  #       - marginal coverage is FINE (0.899); the problem is
+  #         elsewhere:
+  #       - per-RECORDING coverage is dispersed (some songs badly
+  #         under-covered) even though marginal coverage is on target:
+  #         within-song frame correlation breaks the conditional
+  #         guarantee. THIS is the robust justification for a
+  #         dependence-aware procedure.
+  #   rarest quality group = 'N' (support 2222); worst-covered = 'min' (0.869).
+  ##############################################################################
